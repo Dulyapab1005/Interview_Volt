@@ -1,0 +1,419 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 0. Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Global Hardened Primitives
+    // =========================================================================
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email is string &&
+        request.auth.token.email.size() >= 3 &&
+        request.auth.token.email.size() <= 254;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'bkkthon.admission.tool@gmail.com';
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        isBootstrappedAdmin() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // =========================================================================
+    // Validation Blueprints (Anti-Update-Gap)
+    // =========================================================================
+    function isValidAdminRecord(data, adminUid) {
+      return data.keys().hasAll(['uid', 'sourcePermissionId', 'grantedBy', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'sourcePermissionId', 'grantedBy', 'createdAt']) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.uid == adminUid &&
+        data.sourcePermissionId is string && data.sourcePermissionId.size() >= 1 && data.sourcePermissionId.size() <= 128 && data.sourcePermissionId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128 && data.grantedBy.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidRegisteredUser(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'photoURL', 'workspaceAdminEmail', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'workspaceAdminEmail', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.uid == userId &&
+        data.uid == request.auth.uid &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 && data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$') &&
+        data.email == request.auth.token.email &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        data.photoURL is string && data.photoURL.size() >= 0 && data.photoURL.size() <= 500 &&
+        data.workspaceAdminEmail is string && data.workspaceAdminEmail.size() >= 3 && data.workspaceAdminEmail.size() <= 254 &&
+        data.workspaceAdminEmail == 'bkkthon.admission.tool@gmail.com' &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserPermission(data, permissionId) {
+      return data.keys().hasAll([
+          'permissionId',
+          'targetEmail',
+          'displayName',
+          'department',
+          'role',
+          'managedByUid',
+          'workspaceAdminEmail',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'permissionId',
+          'targetEmail',
+          'displayName',
+          'department',
+          'role',
+          'managedByUid',
+          'workspaceAdminEmail',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.permissionId is string && data.permissionId.size() >= 1 && data.permissionId.size() <= 128 && data.permissionId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.permissionId == permissionId &&
+        data.targetEmail is string && data.targetEmail.size() >= 3 && data.targetEmail.size() <= 254 && data.targetEmail.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$') &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        data.department is string && data.department.size() >= 1 && data.department.size() <= 100 &&
+        data.role is string && data.role.size() >= 5 && data.role.size() <= 10 && data.role in ['admin', 'editor', 'viewer'] &&
+        data.managedByUid is string && data.managedByUid.size() >= 1 && data.managedByUid.size() <= 128 && data.managedByUid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.managedByUid == request.auth.uid &&
+        data.workspaceAdminEmail is string && data.workspaceAdminEmail.size() >= 3 && data.workspaceAdminEmail.size() <= 254 &&
+        data.workspaceAdminEmail == 'bkkthon.admission.tool@gmail.com' &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOrgWorkspaceDoc(data, workspaceId) {
+      return data.keys().hasAll([
+          'workspaceId',
+          'workspaceToken',
+          'accounts',
+          'updatedBy',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'workspaceId',
+          'workspaceToken',
+          'accounts',
+          'approvals',
+          'updatedBy',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.workspaceId is string && data.workspaceId.size() >= 1 && data.workspaceId.size() <= 128 && data.workspaceId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.workspaceId == workspaceId &&
+        data.workspaceToken is string && data.workspaceToken.size() >= 10 && data.workspaceToken.size() <= 128 &&
+        data.workspaceToken == 'solen_epc_2026_verified' &&
+        data.accounts is list && data.accounts.size() >= 1 && data.accounts.size() <= 200 && data.accounts[0] is map &&
+        (!('approvals' in data) || (data.approvals is list && data.approvals.size() <= 100 && (data.approvals.size() == 0 || data.approvals[0] is map))) &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProcessSectionDoc(data, sectionId) {
+      return data.keys().hasAll([
+          'sectionId',
+          'nodes',
+          'edges',
+          'swimlanes',
+          'lastEditedByUid',
+          'lastEditedByEmail',
+          'lastEditedByPermId',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'sectionId',
+          'nodes',
+          'edges',
+          'swimlanes',
+          'diagramVersion',
+          'lastEditedByUid',
+          'lastEditedByEmail',
+          'lastEditedByPermId',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.sectionId is string && data.sectionId.size() >= 9 && data.sectionId.size() <= 20 && data.sectionId.matches('^(res-)?section-[1-6]$') &&
+        data.sectionId == sectionId &&
+        data.nodes is list && data.nodes.size() >= 1 && data.nodes.size() <= 150 && data.nodes[0] is map &&
+        data.edges is list && data.edges.size() <= 250 && (data.edges.size() == 0 || data.edges[0] is map) &&
+        data.swimlanes is list && data.swimlanes.size() >= 1 && data.swimlanes.size() <= 20 && data.swimlanes[0] is map &&
+        (!('diagramVersion' in data) || (data.diagramVersion is string && data.diagramVersion.size() >= 1 && data.diagramVersion.size() <= 64)) &&
+        data.lastEditedByUid is string && data.lastEditedByUid.size() >= 1 && data.lastEditedByUid.size() <= 128 && data.lastEditedByUid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.lastEditedByEmail is string && data.lastEditedByEmail.size() >= 1 && data.lastEditedByEmail.size() <= 254 &&
+        data.lastEditedByPermId is string && data.lastEditedByPermId.size() >= 1 && data.lastEditedByPermId.size() <= 128 && data.lastEditedByPermId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProcessSectionVersionDoc(data, sectionId, versionId) {
+      return data.keys().hasAll([
+          'id',
+          'sectionId',
+          'versionLabel',
+          'timestamp',
+          'timeFormatted',
+          'authorName',
+          'summary',
+          'nodeCount',
+          'edgeCount',
+          'nodes',
+          'edges',
+          'swimlanes',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'sectionId',
+          'versionLabel',
+          'timestamp',
+          'timeFormatted',
+          'authorName',
+          'authorRole',
+          'summary',
+          'nodeCount',
+          'edgeCount',
+          'nodes',
+          'edges',
+          'swimlanes',
+          'changeTags',
+          'changes',
+          'isMasterBaseline',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 && data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.id == versionId &&
+        data.sectionId is string && data.sectionId.size() >= 9 && data.sectionId.size() <= 20 && data.sectionId.matches('^(res-)?section-[1-6]$') &&
+        data.sectionId == sectionId &&
+        data.versionLabel is string && data.versionLabel.size() >= 1 && data.versionLabel.size() <= 80 &&
+        data.timestamp is number && data.timestamp >= 0 &&
+        data.timeFormatted is string && data.timeFormatted.size() >= 1 && data.timeFormatted.size() <= 120 &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 128 &&
+        (!('authorRole' in data) || (data.authorRole is string && data.authorRole.size() >= 5 && data.authorRole.size() <= 10 && data.authorRole in ['admin', 'editor', 'viewer'])) &&
+        data.summary is string && data.summary.size() >= 0 && data.summary.size() <= 1000 &&
+        data.nodeCount is number && data.nodeCount >= 0 && data.nodeCount <= 150 &&
+        data.edgeCount is number && data.edgeCount >= 0 && data.edgeCount <= 250 &&
+        data.nodes is list && data.nodes.size() >= 1 && data.nodes.size() <= 150 && data.nodes[0] is map &&
+        data.edges is list && data.edges.size() <= 250 && (data.edges.size() == 0 || data.edges[0] is map) &&
+        data.swimlanes is list && data.swimlanes.size() >= 1 && data.swimlanes.size() <= 20 && data.swimlanes[0] is map &&
+        (!('changeTags' in data) || (data.changeTags is list && data.changeTags.size() <= 20 && (data.changeTags.size() == 0 || data.changeTags[0] is string))) &&
+        (!('changes' in data) || (data.changes is list && data.changes.size() <= 200 && (data.changes.size() == 0 || data.changes[0] is map))) &&
+        (!('isMasterBaseline' in data) || data.isMasterBaseline is bool) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // 1. /admins/{adminUid}
+    // =========================================================================
+    match /admins/{adminUid} {
+      allow get: if isVerifiedUser() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list: if false;
+      allow create: if isVerifiedUser() &&
+        isValidId(adminUid) &&
+        isValidAdminRecord(incoming(), adminUid) &&
+        incoming().createdAt == request.time && (
+          isAdmin() || (
+            request.auth.uid == adminUid &&
+            exists(/databases/$(database)/documents/user_permissions/$(incoming().sourcePermissionId)) &&
+            get(/databases/$(database)/documents/user_permissions/$(incoming().sourcePermissionId)).data.targetEmail == request.auth.token.email &&
+            get(/databases/$(database)/documents/user_permissions/$(incoming().sourcePermissionId)).data.role == 'admin'
+          )
+        );
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidId(adminUid) && isAdmin() && request.auth.uid != adminUid;
+    }
+
+    // =========================================================================
+    // 2. /registered_users/{userId}
+    // =========================================================================
+    match /registered_users/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isVerifiedUser() && (
+        resource.data.uid == request.auth.uid ||
+        (request.auth.token.email == 'bkkthon.admission.tool@gmail.com' && resource.data.workspaceAdminEmail == request.auth.token.email)
+      );
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidRegisteredUser(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidRegisteredUser(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().workspaceAdminEmail == existing().workspaceAdminEmail &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (request.auth.uid == userId && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // 3. /user_permissions/{permissionId}
+    // =========================================================================
+    match /user_permissions/{permissionId} {
+      allow get: if isVerifiedUser() && isValidId(permissionId) && (
+        isAdmin() ||
+        request.auth.uid == permissionId ||
+        resource == null ||
+        (resource != null && resource.data.targetEmail == request.auth.token.email)
+      );
+      allow list: if isVerifiedUser() && (
+        resource.data.managedByUid == request.auth.uid ||
+        resource.data.targetEmail == request.auth.token.email ||
+        (request.auth.token.email == 'bkkthon.admission.tool@gmail.com' && resource.data.workspaceAdminEmail == request.auth.token.email)
+      );
+      allow create: if isVerifiedUser() &&
+        isValidId(permissionId) &&
+        isValidUserPermission(incoming(), permissionId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isVerifiedUser() &&
+        isValidId(permissionId) &&
+        isValidUserPermission(incoming(), permissionId) &&
+        incoming().permissionId == existing().permissionId &&
+        incoming().targetEmail == existing().targetEmail &&
+        incoming().workspaceAdminEmail == existing().workspaceAdminEmail &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'department', 'role', 'managedByUid', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(permissionId) && isAdmin();
+    }
+
+    // =========================================================================
+    // 4. /org_workspace/{workspaceId}
+    // Synchronizes organization User/Password accounts across ais-dev and ais-pre
+    // =========================================================================
+    match /org_workspace/{workspaceId} {
+      allow get: if isValidId(workspaceId);
+      allow list: if false;
+      allow create: if isValidId(workspaceId) &&
+        isValidOrgWorkspaceDoc(incoming(), workspaceId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(workspaceId) &&
+        isValidOrgWorkspaceDoc(incoming(), workspaceId) &&
+        incoming().workspaceId == existing().workspaceId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'accounts',
+          'approvals',
+          'updatedBy',
+          'workspaceToken',
+          'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // 5. /process_sections/{sectionId}
+    // Synchronizes all 5 process flowcharts across ais-dev and ais-pre
+    // =========================================================================
+    match /process_sections/{sectionId} {
+      allow get: if isValidId(sectionId);
+      allow list: if false;
+      allow create: if isValidId(sectionId) &&
+        isValidProcessSectionDoc(incoming(), sectionId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(sectionId) &&
+        isValidProcessSectionDoc(incoming(), sectionId) &&
+        incoming().sectionId == existing().sectionId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'nodes',
+          'edges',
+          'swimlanes',
+          'diagramVersion',
+          'lastEditedByUid',
+          'lastEditedByEmail',
+          'lastEditedByPermId',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(sectionId);
+    }
+
+    // =========================================================================
+    // 6. /process_sections/{sectionId}/versions/{versionId}
+    // Synchronizes immutable/editable section version snapshots across all sessions
+    // =========================================================================
+    match /process_sections/{sectionId}/versions/{versionId} {
+      allow get: if isValidId(sectionId) &&
+        isValidId(versionId) &&
+        sectionId.matches('^(res-)?section-[1-6]$');
+      allow list: if isValidId(sectionId) &&
+        sectionId.matches('^(res-)?section-[1-6]$') &&
+        resource.data.sectionId == sectionId;
+      allow create: if isValidId(sectionId) &&
+        isValidId(versionId) &&
+        isValidProcessSectionVersionDoc(incoming(), sectionId, versionId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(sectionId) &&
+        isValidId(versionId) &&
+        isValidProcessSectionVersionDoc(incoming(), sectionId, versionId) &&
+        incoming().id == existing().id &&
+        incoming().sectionId == existing().sectionId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'versionLabel',
+          'summary',
+          'isMasterBaseline',
+          'changeTags',
+          'changes',
+          'nodes',
+          'edges',
+          'swimlanes',
+          'nodeCount',
+          'edgeCount',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(sectionId) &&
+        isValidId(versionId) &&
+        sectionId.matches('^(res-)?section-[1-6]$');
+    }
+  }
+}

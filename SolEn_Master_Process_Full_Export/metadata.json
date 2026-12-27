@@ -1,0 +1,6 @@
+{
+  "name": "SolEn AI",
+  "description": "End-to-End interactive web application for SolEn Master Process (01 Lead Gen & Qual, 02 Site Survey & Quotation, 03 Payment & Hold Slot, 04 Procurement & Inventory, 05 Installation & Handover) with Master Overview, Global Search, and My Team View.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

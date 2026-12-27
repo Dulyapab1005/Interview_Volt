@@ -1,0 +1,445 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted administrator UID record used for RBAC verification.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the administrator.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sourcePermissionId": {
+          "type": "string",
+          "description": "Permission document ID that authorized this admin record.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "grantedBy": {
+          "type": "string",
+          "description": "UID of the admin who granted this role.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin record was created."
+        }
+      },
+      "required": ["uid", "sourcePermissionId", "grantedBy", "createdAt"]
+    },
+    "RegisteredUser": {
+      "title": "RegisteredUser",
+      "description": "Registered user profile created upon Google Sign-In without any self-assigned role.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified email address of the user.",
+          "minLength": 3,
+          "maxLength": 254,
+          "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name of the user.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Profile avatar URL of the user.",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "workspaceAdminEmail": {
+          "type": "string",
+          "format": "email",
+          "description": "Bootstrapped workspace admin email for scoped query enforcement.",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of initial registration."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last profile sync."
+        }
+      },
+      "required": ["uid", "email", "displayName", "photoURL", "workspaceAdminEmail", "createdAt", "updatedAt"]
+    },
+    "UserPermission": {
+      "title": "UserPermission",
+      "description": "RBAC permission assignment managed exclusively by administrators.",
+      "type": "object",
+      "properties": {
+        "permissionId": {
+          "type": "string",
+          "description": "Deterministic alphanumeric ID derived from user email.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetEmail": {
+          "type": "string",
+          "format": "email",
+          "description": "Target user email address for permission assignment.",
+          "minLength": 3,
+          "maxLength": 254,
+          "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name or label for the user.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "department": {
+          "type": "string",
+          "description": "Team or swimlane department of the user.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "description": "Assigned access role: admin, editor (can edit flows), or viewer (read-only).",
+          "enum": ["admin", "editor", "viewer"],
+          "minLength": 5,
+          "maxLength": 10
+        },
+        "managedByUid": {
+          "type": "string",
+          "description": "UID of the administrator who created or updated this permission.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceAdminEmail": {
+          "type": "string",
+          "format": "email",
+          "description": "Bootstrapped workspace admin email for scoped list query enforcement.",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when permission was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when permission was last updated."
+        }
+      },
+      "required": [
+        "permissionId",
+        "targetEmail",
+        "displayName",
+        "department",
+        "role",
+        "managedByUid",
+        "workspaceAdminEmail",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OrgWorkspaceDoc": {
+      "title": "OrgWorkspaceDoc",
+      "description": "Organization-wide synchronized user accounts and workspace credentials.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "description": "Document identifier (e.g., accounts_v10).",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceToken": {
+          "type": "string",
+          "description": "Organization verification token.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "accounts": {
+          "type": "array",
+          "description": "Bounded list of organization user accounts and roles."
+        },
+        "approvals": {
+          "type": "array",
+          "description": "Bounded list of flow change approval requests submitted by non-admin users."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "Username or ID of the admin who updated the accounts.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when workspace document was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when workspace document was last updated."
+        }
+      },
+      "required": [
+        "workspaceId",
+        "workspaceToken",
+        "accounts",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProcessSectionDoc": {
+      "title": "ProcessSectionDoc",
+      "description": "Persisted process flowchart nodes, edges, and swimlanes for a section.",
+      "type": "object",
+      "properties": {
+        "sectionId": {
+          "type": "string",
+          "description": "Section identifier (section-1 through section-6 for C&I, res-section-1 through res-section-6 for Residential).",
+          "enum": [
+            "section-1",
+            "section-2",
+            "section-3",
+            "section-4",
+            "section-5",
+            "section-6",
+            "res-section-1",
+            "res-section-2",
+            "res-section-3",
+            "res-section-4",
+            "res-section-5",
+            "res-section-6"
+          ],
+          "minLength": 9,
+          "maxLength": 20,
+          "pattern": "^(res-)?section-[1-6]$"
+        },
+        "nodes": {
+          "type": "array",
+          "description": "Bounded list of process nodes in the section."
+        },
+        "edges": {
+          "type": "array",
+          "description": "Bounded list of process edges in the section."
+        },
+        "swimlanes": {
+          "type": "array",
+          "description": "Bounded list of swimlanes in the section."
+        },
+        "diagramVersion": {
+          "type": "string",
+          "description": "Diagram schema version tag.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "lastEditedByUid": {
+          "type": "string",
+          "description": "UID or account ID of the editor or admin who saved the flow.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "lastEditedByEmail": {
+          "type": "string",
+          "description": "Email or username of the editor or admin who saved the flow.",
+          "minLength": 1,
+          "maxLength": 254
+        },
+        "lastEditedByPermId": {
+          "type": "string",
+          "description": "Permission document ID used to authorize the edit.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when section document was first saved."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when section document was last updated."
+        }
+      },
+      "required": [
+        "sectionId",
+        "nodes",
+        "edges",
+        "swimlanes",
+        "lastEditedByUid",
+        "lastEditedByEmail",
+        "lastEditedByPermId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProcessSectionVersionDoc": {
+      "title": "ProcessSectionVersionDoc",
+      "description": "Individual immutable/editable version snapshot of a process section stored in Cloud Firestore subcollection.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Snapshot identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sectionId": {
+          "type": "string",
+          "description": "Parent section identifier.",
+          "minLength": 9,
+          "maxLength": 20,
+          "pattern": "^(res-)?section-[1-6]$"
+        },
+        "versionLabel": {
+          "type": "string",
+          "description": "Human-readable version label (e.g., v2.1, v2.0 (Master Baseline)).",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "timestamp": {
+          "type": "number",
+          "description": "Epoch milliseconds when the version was created."
+        },
+        "timeFormatted": {
+          "type": "string",
+          "description": "Formatted display timestamp string.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "authorName": {
+          "type": "string",
+          "description": "Display name of the author.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "authorRole": {
+          "type": "string",
+          "description": "Role of the author.",
+          "enum": ["admin", "editor", "viewer"],
+          "minLength": 5,
+          "maxLength": 10
+        },
+        "summary": {
+          "type": "string",
+          "description": "Summary description of changes in this version.",
+          "minLength": 0,
+          "maxLength": 1000
+        },
+        "nodeCount": {
+          "type": "integer",
+          "description": "Number of nodes in the snapshot."
+        },
+        "edgeCount": {
+          "type": "integer",
+          "description": "Number of edges in the snapshot."
+        },
+        "nodes": {
+          "type": "array",
+          "description": "Bounded list of process nodes in the snapshot."
+        },
+        "edges": {
+          "type": "array",
+          "description": "Bounded list of process edges in the snapshot."
+        },
+        "swimlanes": {
+          "type": "array",
+          "description": "Bounded list of swimlanes in the snapshot."
+        },
+        "changeTags": {
+          "type": "array",
+          "description": "Bounded list of version tags."
+        },
+        "changes": {
+          "type": "array",
+          "description": "Bounded list of diff change items."
+        },
+        "isMasterBaseline": {
+          "type": "boolean",
+          "description": "Whether this snapshot is marked as the Master Baseline."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when snapshot document was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when snapshot document was last updated."
+        }
+      },
+      "required": [
+        "id",
+        "sectionId",
+        "versionLabel",
+        "timestamp",
+        "timeFormatted",
+        "authorName",
+        "summary",
+        "nodeCount",
+        "edgeCount",
+        "nodes",
+        "edges",
+        "swimlanes",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": "AdminRecord",
+      "description": "Trusted administrator UID lookup table for RBAC enforcement."
+    },
+    "/registered_users/{userId}": {
+      "schema": "RegisteredUser",
+      "description": "User directory records created when users sign in with Google."
+    },
+    "/user_permissions/{permissionId}": {
+      "schema": "UserPermission",
+      "description": "User role and permission assignments (admin, editor, viewer) managed by admins."
+    },
+    "/org_workspace/{workspaceId}": {
+      "schema": "OrgWorkspaceDoc",
+      "description": "Organization-wide synchronized user accounts and credentials."
+    },
+    "/process_sections/{sectionId}": {
+      "schema": "ProcessSectionDoc",
+      "description": "Persisted process flowchart data editable by organization admins and editors."
+    },
+    "/process_sections/{sectionId}/versions/{versionId}": {
+      "schema": "ProcessSectionVersionDoc",
+      "description": "Persisted process section version snapshots for reliable long-term version history and restore."
+    }
+  }
+}
